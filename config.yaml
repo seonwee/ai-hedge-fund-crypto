@@ -1,17 +1,17 @@
-mode: backtest # backtest, live
-start_date: 2025-08-30
-end_date: 2025-09-04
+mode: live # backtest, live
+start_date: 2026-04-03
+end_date: 2026-04-05
 primary_interval: 1h
-initial_cash: 100000
+initial_cash: 100
 margin_requirement: 0.0
 show_reasoning: false
 show_agent_graph: true
 signals:
-  intervals: ["30m", "1h", "4h"]
-  tickers: ["BTCUSDT", "ETHUSDT"]
+  intervals: ["30m", "1h", "4h","12h"]
+  tickers: ["BTCUSDT","ETHUSDT"]
   strategies: ['MacdStrategy']
 # , "RSIStrategy"]
 model:
-  name: "gpt-4o-mini"
+  name: "tongyi-xiaomi-analysis-pro"
   provider: "openai"
-#  base_url: "https://api.openai.com/v1"  #
+  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"  #

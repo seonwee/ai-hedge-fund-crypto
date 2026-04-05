@@ -126,6 +126,9 @@ def generate_trading_decision(
                 - current_prices: current prices for each ticker
                 - margin_requirement: current margin requirement for short positions (e.g., 0.5 means 50%)
                 - total_margin_used: total margin currently in use
+                
+                Notice
+                - Please output the reasoning field in Chinese.
                 """,
             ),
             (

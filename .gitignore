@@ -55,3 +55,8 @@ docker-compose.override.yml
 # Ignore local environment variables
 .envrc
 cache
+.gitnexus
+.gemini
+AGENTS.md
+GEMINI.md
+config.yaml
