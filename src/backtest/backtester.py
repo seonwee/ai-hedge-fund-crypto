@@ -8,6 +8,7 @@ from utils import Interval, QUANTITY_DECIMALS, format_backtest_row, print_backte
 from agent import Agent
 from utils.binance_data_provider import BinanceDataProvider
 import matplotlib.pyplot as plt
+from models import Portfolio
 
 
 class Backtester:
@@ -60,28 +61,11 @@ class Backtester:
 
         # Initialize portfolio with support for long/short positions
         self.portfolio_values = []
-        self.portfolio = {
-            "cash": initial_capital,
-            "margin_requirement": initial_margin_requirement,  # The margin ratio required for shorts
-            "margin_used": 0.0,  # total margin usage across all short positions
-            "positions": {
-                ticker: {
-                    "long": 0.0,
-                    "short": 0.0,
-                    "long_cost_basis": 0.0,
-                    "short_cost_basis": 0.0,
-                    "short_margin_used": 0.0
-                }
-                for ticker in tickers
-            },
-            "realized_gains": {
-                ticker: {
-                    "long": 0.0,  # Realized gains from long positions
-                    "short": 0.0,  # Realized gains from short positions
-                }
-                for ticker in tickers
-            },
-        }
+        self.portfolio = Portfolio.create_empty(
+            tickers=tickers,
+            initial_capital=initial_capital,
+            initial_margin_requirement=initial_margin_requirement,
+        )
 
     def execute_trade(self, ticker: str, action: str, quantity: float, current_price: float):
         """
@@ -93,58 +77,58 @@ class Backtester:
             return 0.0
 
         quantity = round(float(quantity), QUANTITY_DECIMALS)  # force to keep just 0.001
-        position = self.portfolio["positions"][ticker]
+        position = self.portfolio.positions[ticker]
 
         if action == "buy":
             cost = quantity * current_price
-            if cost <= self.portfolio["cash"]:
+            if cost <= self.portfolio.cash:
                 # Weighted average cost basis for the new total
-                old_shares = position["long"]
-                old_cost_basis = position["long_cost_basis"]
+                old_shares = position.long
+                old_cost_basis = position.long_cost_basis
                 new_shares = quantity
                 total_shares = old_shares + new_shares
 
                 if total_shares > 0.0:
                     total_old_cost = old_cost_basis * old_shares
                     total_new_cost = cost
-                    position["long_cost_basis"] = (total_old_cost + total_new_cost) / total_shares
+                    position.long_cost_basis = (total_old_cost + total_new_cost) / total_shares
 
-                position["long"] += quantity
-                self.portfolio["cash"] -= cost
+                position.long += quantity
+                self.portfolio.cash -= cost
                 return quantity
             else:
                 # Calculate maximum affordable quantity
-                max_quantity = round(float(self.portfolio["cash"] / current_price), QUANTITY_DECIMALS)
+                max_quantity = round(float(self.portfolio.cash / current_price), QUANTITY_DECIMALS)
                 if max_quantity > 0.0:
                     cost = max_quantity * current_price
-                    old_shares = position["long"]
-                    old_cost_basis = position["long_cost_basis"]
+                    old_shares = position.long
+                    old_cost_basis = position.long_cost_basis
                     total_shares = old_shares + max_quantity
 
                     if total_shares > 0.0:
                         total_old_cost = old_cost_basis * old_shares
                         total_new_cost = cost
-                        position["long_cost_basis"] = (total_old_cost + total_new_cost) / total_shares
+                        position.long_cost_basis = (total_old_cost + total_new_cost) / total_shares
 
-                    position["long"] += max_quantity
-                    self.portfolio["cash"] -= cost
+                    position.long += max_quantity
+                    self.portfolio.cash -= cost
                     return max_quantity
                 return 0.0
 
         elif action == "sell":
             # You can only sell as many as you own
-            quantity = min(quantity, position["long"])
+            quantity = min(quantity, position.long)
             if quantity > 0.0:
                 # Realized gain/loss using average cost basis
-                avg_cost_per_share = position["long_cost_basis"] if position["long"] > 0.0 else 0.0
+                avg_cost_per_share = position.long_cost_basis if position.long > 0.0 else 0.0
                 realized_gain = (current_price - avg_cost_per_share) * quantity
-                self.portfolio["realized_gains"][ticker]["long"] += realized_gain
+                self.portfolio.realized_gains[ticker].long += realized_gain
 
-                position["long"] -= quantity
-                self.portfolio["cash"] += quantity * current_price
+                position.long -= quantity
+                self.portfolio.cash += quantity * current_price
 
-                if position["long"] == 0.0:
-                    position["long_cost_basis"] = 0.0
+                if position.long == 0.0:
+                    position.long_cost_basis = 0.0
 
                 return quantity
 
@@ -156,34 +140,34 @@ class Backtester:
               3) Net effect on cash = +proceeds - margin_required
             """
             proceeds = current_price * quantity
-            margin_required = proceeds * self.portfolio["margin_requirement"]
-            if margin_required <= self.portfolio["cash"]:
+            margin_required = proceeds * self.portfolio.margin_requirement
+            if margin_required <= self.portfolio.cash:
                 # Weighted average short cost basis
-                old_short_shares = position["short"]
-                old_cost_basis = position["short_cost_basis"]
+                old_short_shares = position.short
+                old_cost_basis = position.short_cost_basis
                 new_shares = quantity
                 total_shares = old_short_shares + new_shares
 
                 if total_shares > 0.0:
                     total_old_cost = old_cost_basis * old_short_shares
                     total_new_cost = current_price * new_shares
-                    position["short_cost_basis"] = (total_old_cost + total_new_cost) / total_shares
+                    position.short_cost_basis = (total_old_cost + total_new_cost) / total_shares
 
-                position["short"] += quantity
+                position.short += quantity
 
                 # Update margin usage
-                position["short_margin_used"] += margin_required
-                self.portfolio["margin_used"] += margin_required
+                position.short_margin_used += margin_required
+                self.portfolio.margin_used += margin_required
 
                 # Increase cash by proceeds, then subtract the required margin
-                self.portfolio["cash"] += proceeds
-                self.portfolio["cash"] -= margin_required
+                self.portfolio.cash += proceeds
+                self.portfolio.cash -= margin_required
                 return quantity
             else:
                 # Calculate maximum shortable quantity
-                margin_ratio = self.portfolio["margin_requirement"]
+                margin_ratio = self.portfolio.margin_requirement
                 if margin_ratio > 0.0:
-                    max_quantity = int(self.portfolio["cash"] / (current_price * margin_ratio))
+                    max_quantity = int(self.portfolio.cash / (current_price * margin_ratio))
                 else:
                     max_quantity = 0.0
 
@@ -191,21 +175,21 @@ class Backtester:
                     proceeds = current_price * max_quantity
                     margin_required = proceeds * margin_ratio
 
-                    old_short_shares = position["short"]
-                    old_cost_basis = position["short_cost_basis"]
+                    old_short_shares = position.short
+                    old_cost_basis = position.short_cost_basis
                     total_shares = old_short_shares + max_quantity
 
                     if total_shares > 0.0:
                         total_old_cost = old_cost_basis * old_short_shares
                         total_new_cost = current_price * max_quantity
-                        position["short_cost_basis"] = (total_old_cost + total_new_cost) / total_shares
+                        position.short_cost_basis = (total_old_cost + total_new_cost) / total_shares
 
-                    position["short"] += max_quantity
-                    position["short_margin_used"] += margin_required
-                    self.portfolio["margin_used"] += margin_required
+                    position.short += max_quantity
+                    position.short_margin_used += margin_required
+                    self.portfolio.margin_used += margin_required
 
-                    self.portfolio["cash"] += proceeds
-                    self.portfolio["cash"] -= margin_required
+                    self.portfolio.cash += proceeds
+                    self.portfolio.cash -= margin_required
                     return max_quantity
                 return 0.0
 
@@ -216,32 +200,32 @@ class Backtester:
               2) Release a proportional share of the margin
               3) Net effect on cash = -cover_cost + released_margin
             """
-            quantity = min(quantity, position["short"])
+            quantity = min(quantity, position.short)
             if quantity > 0.0:
                 cover_cost = quantity * current_price
-                avg_short_price = position["short_cost_basis"] if position["short"] > 0.0 else 0.0
+                avg_short_price = position.short_cost_basis if position.short > 0.0 else 0.0
                 realized_gain = (avg_short_price - current_price) * quantity
 
-                if position["short"] > 0.0:
-                    portion = quantity / position["short"]
+                if position.short > 0.0:
+                    portion = quantity / position.short
                 else:
                     portion = 1.0
 
-                margin_to_release = portion * position["short_margin_used"]
+                margin_to_release = portion * position.short_margin_used
 
-                position["short"] -= quantity
-                position["short_margin_used"] -= margin_to_release
-                self.portfolio["margin_used"] -= margin_to_release
+                position.short -= quantity
+                position.short_margin_used -= margin_to_release
+                self.portfolio.margin_used -= margin_to_release
 
                 # Pay the cost to cover, but get back the released margin
-                self.portfolio["cash"] += margin_to_release
-                self.portfolio["cash"] -= cover_cost
+                self.portfolio.cash += margin_to_release
+                self.portfolio.cash -= cover_cost
 
-                self.portfolio["realized_gains"][ticker]["short"] += realized_gain
+                self.portfolio.realized_gains[ticker].short += realized_gain
 
-                if position["short"] == 0.0:
-                    position["short_cost_basis"] = 0.0
-                    position["short_margin_used"] = 0.0
+                if position.short == 0.0:
+                    position.short_cost_basis = 0.0
+                    position.short_margin_used = 0.0
 
                 return quantity
 
@@ -254,19 +238,19 @@ class Backtester:
           - market value of long positions
           - unrealized gains/losses for short positions
         """
-        total_value = self.portfolio["cash"]
+        total_value = self.portfolio.cash
 
         for ticker in self.tickers:
-            position = self.portfolio["positions"][ticker]
+            position = self.portfolio.positions[ticker]
             price = current_prices[ticker]
 
             # Long position value
-            long_value = position["long"] * price
+            long_value = position.long * price
             total_value += long_value
 
             # Short position unrealized PnL = short_shares * (short_cost_basis - current_price)
-            if position["short"] > 0.0:
-                total_value -= position["short"] * price
+            if position.short > 0.0:
+                total_value -= position.short * price
 
         return total_value
 
@@ -362,8 +346,8 @@ class Backtester:
             total_value = self.calculate_portfolio_value(current_prices)
 
             # Also compute long/short exposures for final post‐trade state
-            long_exposure = sum(self.portfolio["positions"][t]["long"] * current_prices[t] for t in self.tickers)
-            short_exposure = sum(self.portfolio["positions"][t]["short"] * current_prices[t] for t in self.tickers)
+            long_exposure = sum(self.portfolio.positions[t].long * current_prices[t] for t in self.tickers)
+            short_exposure = sum(self.portfolio.positions[t].short * current_prices[t] for t in self.tickers)
 
             # Calculate gross and net exposures
             gross_exposure = long_exposure + short_exposure
@@ -393,9 +377,9 @@ class Backtester:
                 neutral_count = len([s for s in ticker_signals.values() if s.get("signal", "").lower() == "neutral"])
 
                 # Calculate net position value
-                pos = self.portfolio["positions"][ticker]
-                long_val = pos["long"] * current_prices[ticker]
-                short_val = pos["short"] * current_prices[ticker]
+                pos = self.portfolio.positions[ticker]
+                long_val = pos.long * current_prices[ticker]
+                short_val = pos.short * current_prices[ticker]
                 net_position_value = long_val - short_val
 
                 # Get the action and quantity from the decisions
@@ -410,7 +394,7 @@ class Backtester:
                         action=action,
                         quantity=quantity,
                         price=current_prices[ticker],
-                        shares_owned=pos["long"] - pos["short"],  # net shares
+                        shares_owned=pos.long - pos.short,  # net shares
                         position_value=net_position_value,
                         bullish_count=bullish_count,
                         bearish_count=bearish_count,
@@ -440,8 +424,8 @@ class Backtester:
                     is_summary=True,
                     total_value=total_value,
                     return_pct=portfolio_return,
-                    cash_balance=self.portfolio["cash"],
-                    total_position_value=total_value - self.portfolio["cash"],
+                    cash_balance=self.portfolio.cash,
+                    total_position_value=total_value - self.portfolio.cash,
                     sharpe_ratio=performance_metrics["sharpe_ratio"],
                     sortino_ratio=performance_metrics["sortino_ratio"],
                     max_drawdown=performance_metrics["max_drawdown"],
@@ -528,7 +512,7 @@ class Backtester:
 
         # Print realized P&L for informational purposes only
         total_realized_gains = sum(
-            self.portfolio["realized_gains"][ticker]["long"] + self.portfolio["realized_gains"][ticker]["short"] for
+            self.portfolio.realized_gains[ticker].long + self.portfolio.realized_gains[ticker].short for
             ticker in self.tickers)
         print(
             f"Total Realized Gains/Losses: {Fore.GREEN if total_realized_gains >= 0 else Fore.RED}${total_realized_gains:,.2f}{Style.RESET_ALL}")

@@ -4,6 +4,7 @@ from langchain_core.messages import HumanMessage
 from .state import AgentState, show_agent_reasoning
 from .base_node import BaseNode
 from utils import Interval
+from models import Portfolio
 
 
 class RiskManagementNode(BaseNode):
@@ -12,7 +13,7 @@ class RiskManagementNode(BaseNode):
         data = state.get('data', {})
         data['name'] = "RiskManagementNode"
 
-        portfolio = data.get("portfolio", {})
+        portfolio = Portfolio.from_data(data.get("portfolio", {})).to_dict()
         tickers = data.get("tickers", [])
         primary_interval: Optional[Interval] = data.get("primary_interval")
 

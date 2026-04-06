@@ -6,6 +6,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from .base_node import BaseNode, AgentState
 from graph import show_agent_reasoning
 from llm import get_llm, json_parser
+from models import Portfolio
 
 
 class PortfolioManagementNode(BaseNode):
@@ -15,7 +16,7 @@ class PortfolioManagementNode(BaseNode):
         data = state.get('data', {})
         data['name'] = "PortfolioManagementNode"
         # Get the portfolio and analyst signals
-        portfolio = data.get("portfolio", {})
+        portfolio = Portfolio.from_data(data.get("portfolio", {}))
         analyst_signals = data.get("analyst_signals", {})
         tickers = data.get("tickers", [])
 
@@ -81,7 +82,7 @@ def generate_trading_decision(
         signals_by_ticker: Dict[str, Dict[str, Any]],
         current_prices: Dict[str, float],
         max_shares: Dict[str, float],
-        portfolio: Dict[str, float],
+        portfolio: Portfolio,
         model_name: str,
         model_provider: str,
         model_base_url: Optional[str] = None
@@ -177,10 +178,13 @@ def generate_trading_decision(
             "signals_by_ticker": json.dumps(signals_by_ticker, indent=2),
             "current_prices": json.dumps(current_prices, indent=2),
             "max_shares": json.dumps(max_shares, indent=2),
-            "portfolio_cash": f"{portfolio.get('cash', 0.0):.2f}",
-            "portfolio_positions": json.dumps(portfolio.get('positions', {}), indent=2),
-            "margin_requirement": f"{portfolio.get('margin_requirement', 0.0):.2f}",
-            "total_margin_used": f"{portfolio.get('margin_used', 0.0):.2f}",
+            "portfolio_cash": f"{portfolio.cash:.2f}",
+            "portfolio_positions": json.dumps(
+                {ticker: position.model_dump(mode="python") for ticker, position in portfolio.positions.items()},
+                indent=2,
+            ),
+            "margin_requirement": f"{portfolio.margin_requirement:.2f}",
+            "total_margin_used": f"{portfolio.margin_used:.2f}",
         }
     )
     # print("the return result :", result)

@@ -7,6 +7,7 @@ from src.utils import settings
 from datetime import datetime
 from src.agent import Agent
 from src.backtest.backtester import Backtester
+from src.models import Portfolio
 
 load_dotenv()
 
@@ -32,28 +33,11 @@ if __name__ == "__main__":
         performance_df = backtester.analyze_performance()
 
     else:
-        portfolio = {
-            "cash": settings.initial_cash,  # Initial cash amount
-            "margin_requirement": settings.margin_requirement,  # Initial margin requirement
-            "margin_used": 0.0,  # total margin usage across all short positions
-            "positions": {
-                ticker: {
-                    "long": 0.0,  # Number of shares held long
-                    "short": 0.0,  # Number of shares held short
-                    "long_cost_basis": 0.0,  # Average cost basis for long positions
-                    "short_cost_basis": 0.0,  # Average price at which shares were sold short
-                    "short_margin_used": 0.0,  # Dollars of margin used for this ticker's short
-                }
-                for ticker in settings.signals.tickers
-            },
-            "realized_gains": {
-                ticker: {
-                    "long": 0.0,  # Realized gains from long positions
-                    "short": 0.0,  # Realized gains from short positions
-                }
-                for ticker in settings.signals.tickers
-            },
-        }
+        portfolio = Portfolio.create_empty(
+            tickers=settings.signals.tickers,
+            initial_capital=settings.initial_cash,
+            initial_margin_requirement=settings.margin_requirement,
+        )
 
         agent = Agent(
             intervals=settings.signals.intervals,

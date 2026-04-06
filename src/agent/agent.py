@@ -1,7 +1,8 @@
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Any, Union
 from langchain_core.messages import HumanMessage
 from datetime import datetime
 from utils import Interval, save_graph_as_png, parse_str_to_json
+from models import Portfolio
 from .workflow import Workflow
 
 
@@ -24,7 +25,7 @@ class Agent:
             primary_interval: Interval,
             tickers: List[str],
             end_date: datetime,
-            portfolio: Dict,
+            portfolio: Union[Dict[str, Any], Portfolio],
             show_reasoning: bool = False,
             model_name: str = "gpt-4o",
             model_provider: str = "openai",
@@ -45,6 +46,7 @@ class Agent:
         Returns:
         None
         """
+        portfolio_model = Portfolio.from_data(portfolio)
 
         final_state = self.agent.invoke(
             {
@@ -57,7 +59,7 @@ class Agent:
                     "primary_interval": primary_interval,
                     "intervals": self.intervals,
                     "tickers": tickers,
-                    "portfolio": portfolio,
+                    "portfolio": portfolio_model.to_dict(),
                     "end_date": end_date,
                     "analyst_signals": {},
                 },
