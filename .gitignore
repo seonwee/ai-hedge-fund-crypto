@@ -60,3 +60,6 @@ cache
 AGENTS.md
 GEMINI.md
 config.yaml
+
+.claude/
+CLAUDE.md
